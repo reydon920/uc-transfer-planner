@@ -1,0 +1,208 @@
+import { evaluate, courseCredit, AREA_NAMES } from "./rules.js";
+import { AP_EXAMS } from "./ap-chart.js";
+import { EXAMPLE_PLAN } from "./example.js";
+
+const KEY = "uc-transfer-planner:v1";
+const $ = (sel) => document.querySelector(sel);
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) n.append(kid instanceof Node ? kid : document.createTextNode(String(kid ?? "")));
+  return n;
+};
+const uid = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const fmt = (n) => (Math.round(n * 10) / 10).toString();
+const STATUS = { completed: "Completed", in_progress: "In progress", planned: "Planned" };
+
+function blank() {
+  return { courses: [], ap: [], nonresident: false };
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw ? sanitize(JSON.parse(raw)) : blank();
+  } catch {
+    return blank();
+  }
+}
+
+function persist() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(plan));
+  } catch {
+    /* private mode or storage blocked: the plan still works for this visit; Export keeps a copy */
+  }
+}
+
+// Imported files are untrusted: keep only known fields and types.
+function sanitize(data) {
+  const pick = (v, allowed, dflt) => (allowed.includes(v) ? v : dflt);
+  const str = (v, max = 120) => (typeof v === "string" ? v.slice(0, max) : "");
+  const courses = Array.isArray(data?.courses) ? data.courses : [];
+  const ap = Array.isArray(data?.ap) ? data.ap : [];
+  return {
+    nonresident: data?.nonresident === true,
+    courses: courses.slice(0, 500).map((c) => ({
+      id: str(c.id, 40) || uid(),
+      school: str(c.school), code: str(c.code, 40), title: str(c.title), term: str(c.term, 40),
+      units: Math.max(0, Math.min(30, Number(c.units) || 0)),
+      system: pick(c.system, ["semester", "quarter"], "semester"),
+      status: pick(c.status, ["completed", "in_progress", "planned"], "planned"),
+      transferable: pick(c.transferable, ["yes", "no", "unknown"], "unknown"),
+      grade: pick(String(c.grade || "").toUpperCase(), ["", "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F", "P", "NP", "W"], ""),
+      level: pick(c.level, ["lower", "upper"], "lower"),
+      areas: (Array.isArray(c.areas) ? c.areas : []).filter((a) => a in AREA_NAMES),
+    })),
+    ap: ap.slice(0, 60).map((a) => ({ id: str(a.id, 40) || uid(), exam: str(a.exam, 80), score: Math.max(1, Math.min(5, Number(a.score) || 1)) })),
+  };
+}
+
+let plan = load();
+
+function render() {
+  const r = evaluate(plan, { resident: !plan.nonresident });
+  $("#nonresident").checked = plan.nonresident;
+  $("#projected").textContent = fmt(r.units.projected);
+  const status = $("#status");
+  if (r.ready && r.pendingCourses === 0) { status.textContent = "Eligible on paper"; status.className = "pill good"; }
+  else if (r.ready) { status.textContent = "On track if every planned course is finished"; status.className = "pill ok"; }
+  else { status.textContent = r.units.needed > 0 ? `${fmt(r.units.needed)} units short` : "Pattern or GPA incomplete"; status.className = "pill warn"; }
+
+  const parts = [
+    ["completed", "Completed", r.units.completed],
+    ["ap", "AP credit", r.units.ap],
+    ["progress", "In progress", r.units.inProgress],
+    ["planned", "Planned", r.units.planned],
+  ];
+  const scale = Math.max(60, r.units.projected);
+  const bar = $("#bar");
+  bar.replaceChildren(...parts.filter((p) => p[2] > 0).map(([k, label, v]) => el("span", { class: `seg ${k}`, style: `width:${(v / scale) * 100}%`, title: `${label}: ${fmt(v)}` })));
+  bar.append(el("span", { class: "goal", style: `left:${(60 / scale) * 100}%` }));
+  bar.setAttribute("aria-label", parts.map((p) => `${p[1]} ${fmt(p[2])}`).join(", ") + " of 60 units");
+  $("#legend").replaceChildren(...parts.map(([k, label, v]) => el("li", {}, el("i", { class: `dot ${k}` }), `${label} ${fmt(v)}`)));
+
+  $("#gpa").textContent = r.gpa.value === null ? "–" : r.gpa.value.toFixed(2);
+  $("#pnp").textContent = `${fmt(r.pnp.units)} / ${r.pnp.limit}`;
+  $("#lower").textContent = `${fmt(r.lowerDivision.units)} / ${r.lowerDivision.cap}`;
+  $("#unknown").textContent = fmt(r.units.unknown);
+  $("#warnings").replaceChildren(...r.warnings.map((w) => el("li", {}, w)));
+
+  const slot = (title, items, need) => el("div", { class: "slot" },
+    el("h3", {}, `${title} `, el("span", { class: items.length >= need ? "count done" : "count" }, `${items.length}/${need}`)),
+    el("ul", {}, items.length ? items.map((i) => el("li", { class: i.done ? "done" : "plan" }, i.label, i.area && "HBS".includes(i.area) ? el("small", {}, ` · ${AREA_NAMES[i.area]}`) : "", i.done ? "" : el("small", {}, " · planned"))) : el("li", { class: "none" }, "Nothing yet")));
+  $("#pattern").replaceChildren(
+    slot("English composition", r.pattern.english, 2),
+    slot("Math", r.pattern.math, 1),
+    slot("Breadth (2+ areas)", r.pattern.breadth, 4));
+
+  const tbody = $("#courses tbody");
+  tbody.replaceChildren(...plan.courses.map((c) => el("tr", {},
+    el("td", {}, el("strong", {}, c.code), c.title ? el("div", { class: "muted" }, c.title) : ""),
+    el("td", {}, c.school),
+    el("td", {}, c.term),
+    el("td", {}, `${fmt(c.units)} ${c.system === "quarter" ? "qtr" : "sem"}`, c.system === "quarter" ? el("div", { class: "muted" }, `${fmt(courseCredit({ ...c, transferable: "yes" }))} sem`) : ""),
+    el("td", {}, STATUS[c.status]),
+    el("td", {}, { yes: "Yes", no: "No", unknown: "Check" }[c.transferable]),
+    el("td", {}, c.grade || "–"),
+    el("td", {}, c.areas.join(", ") || "–"),
+    el("td", { class: "row-actions" },
+      el("button", { type: "button", class: "ghost small", onclick: () => edit(c.id) }, "Edit"),
+      el("button", { type: "button", class: "ghost small danger", onclick: () => remove("courses", c.id) }, "Remove")))));
+  $("#no-courses").hidden = plan.courses.length > 0;
+
+  $("#ap tbody").replaceChildren(...plan.ap.map((a) => {
+    const row = r.apRows.find((x) => x.exam.toLowerCase() === a.exam.toLowerCase() && x.score === a.score) || { units: 0, note: "" };
+    return el("tr", {}, el("td", {}, a.exam), el("td", {}, a.score), el("td", {}, fmt(row.units)), el("td", { class: "muted" }, row.note || ""),
+      el("td", { class: "row-actions" }, el("button", { type: "button", class: "ghost small danger", onclick: () => remove("ap", a.id) }, "Remove")));
+  }));
+
+  $("#terms-table tbody").replaceChildren(...(r.byTerm.length ? r.byTerm.map((t) => el("tr", {}, el("td", {}, t.term), el("td", {}, t.courses), el("td", {}, fmt(t.units)), el("td", {}, t.unconfirmed || "–")))
+    : [el("tr", {}, el("td", { colspan: "4", class: "muted" }, "No in-progress or planned courses."))]));
+  $("#terms").replaceChildren(...[...new Set(plan.courses.map((c) => c.term).filter(Boolean))].map((t) => el("option", { value: t })));
+}
+
+function update(mutator) {
+  mutator();
+  persist();
+  render();
+}
+
+function remove(list, id) {
+  update(() => { plan[list] = plan[list].filter((x) => x.id !== id); });
+}
+
+const form = $("#course-form");
+function edit(id) {
+  const c = plan.courses.find((x) => x.id === id);
+  if (!c) return;
+  for (const [k, v] of Object.entries(c)) if (form.elements[k] && k !== "areas") form.elements[k].value = v;
+  form.querySelectorAll('input[name="areas"]').forEach((b) => { b.checked = c.areas.includes(b.value); });
+  $("#save-course").textContent = "Save changes";
+  $("#cancel-edit").hidden = false;
+  form.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function resetForm() {
+  const keep = { school: form.elements.school.value, term: form.elements.term.value, status: form.elements.status.value };
+  form.reset();
+  form.elements.id.value = "";
+  Object.assign(form.elements.school, { value: keep.school });
+  form.elements.term.value = keep.term;
+  form.elements.status.value = keep.status;
+  $("#save-course").textContent = "Add course";
+  $("#cancel-edit").hidden = true;
+}
+form.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const f = new FormData(form);
+  const course = sanitize({ courses: [{ ...Object.fromEntries(f), areas: f.getAll("areas"), id: f.get("id") || uid() }] }).courses[0];
+  update(() => {
+    const i = plan.courses.findIndex((x) => x.id === course.id);
+    if (i >= 0) plan.courses[i] = course; else plan.courses.push(course);
+  });
+  resetForm();
+  form.elements.code.focus();
+});
+$("#cancel-edit").addEventListener("click", resetForm);
+
+$("#ap-exam").replaceChildren(...AP_EXAMS.map((x) => el("option", { value: x.exam }, x.exam)));
+$("#ap-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  update(() => plan.ap.push({ id: uid(), exam: f.get("exam"), score: Number(f.get("score")) }));
+});
+
+$("#nonresident").addEventListener("change", (ev) => update(() => { plan.nonresident = ev.target.checked; }));
+$("#export").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(plan, null, 2)], { type: "application/json" });
+  const a = el("a", { href: URL.createObjectURL(blob), download: "transfer-plan.json" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$("#import").addEventListener("change", async (ev) => {
+  const file = ev.target.files[0];
+  ev.target.value = "";
+  if (!file) return;
+  try {
+    const data = sanitize(JSON.parse(await file.text()));
+    if (plan.courses.length + plan.ap.length && !confirm("Replace your current plan with the imported one?")) return;
+    update(() => { plan = data; });
+  } catch {
+    alert("That file isn't a plan exported from this planner.");
+  }
+});
+$("#sample").addEventListener("click", () => {
+  if (plan.courses.length + plan.ap.length && !confirm("Replace your current plan with the example?")) return;
+  update(() => { plan = sanitize(structuredClone(EXAMPLE_PLAN)); });
+});
+$("#clear").addEventListener("click", () => {
+  if (confirm("Remove every course and exam from this browser? Export first if you want a copy.")) update(() => { plan = blank(); });
+});
+
+render();

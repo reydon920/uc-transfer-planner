@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UC Transfer Planner</title>
+<meta name="description" content="Count your UC-transferable units, AP credit and seven-course pattern toward junior transfer. Free, private, runs in your browser.">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>UC Transfer Planner</h1>
+    <p class="sub">How close are you to 60 UC-transferable units and the seven-course pattern? Everything stays in this browser.</p>
+  </div>
+  <div class="actions">
+    <button id="export" type="button">Export plan</button>
+    <label class="button" for="import">Import plan</label>
+    <input id="import" type="file" accept="application/json,.json" hidden>
+    <button id="sample" type="button" class="ghost">Load example</button>
+    <button id="clear" type="button" class="ghost danger">Clear</button>
+  </div>
+</header>
+
+<main>
+  <section class="summary" aria-live="polite">
+    <div class="headline">
+      <div class="big"><span id="projected">0</span><span class="of"> / 60 units</span></div>
+      <div id="status" class="pill"></div>
+    </div>
+    <div class="bar" id="bar" role="img" aria-label="Units toward 60"></div>
+    <ul class="legend" id="legend"></ul>
+    <div class="stats">
+      <div><span class="k">Transferable GPA</span><span id="gpa" class="v">–</span></div>
+      <div><span class="k">Pass/No Pass units</span><span id="pnp" class="v">0 / 14</span></div>
+      <div><span class="k">Lower-division course units</span><span id="lower" class="v">0 / 70</span></div>
+      <div><span class="k">Unconfirmed units</span><span id="unknown" class="v">0</span></div>
+    </div>
+    <ul id="warnings" class="warnings"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Seven-course pattern</h2>
+    <p class="hint">2 English composition, 1 math, and 4 courses from at least two of arts and humanities, social and behavioral sciences, and physical and biological sciences. Each course needs 3 semester or 4 quarter units and a C or better.</p>
+    <div id="pattern" class="pattern"></div>
+  </section>
+
+  <section class="card">
+    <h2>Courses</h2>
+    <form id="course-form" class="grid-form" autocomplete="off">
+      <input type="hidden" name="id">
+      <label>School<input name="school" placeholder="Chabot College" required></label>
+      <label>Course<input name="code" placeholder="ENGL C1001" required></label>
+      <label class="wide">Title<input name="title" placeholder="Critical Thinking and Writing"></label>
+      <label>Units<input name="units" type="number" min="0" step="0.5" required></label>
+      <label>Unit system<select name="system"><option value="semester">Semester</option><option value="quarter">Quarter</option></select></label>
+      <label>Term<input name="term" placeholder="Spring 2027" list="terms"></label>
+      <label>Status<select name="status"><option value="completed">Completed</option><option value="in_progress">In progress</option><option value="planned">Planned</option></select></label>
+      <label>UC-transferable?<select name="transferable"><option value="yes">Yes (on ASSIST / UC TCA)</option><option value="unknown">Not sure yet</option><option value="no">No</option></select></label>
+      <label>Grade<select name="grade"><option value="">None yet</option><option>A+</option><option>A</option><option>A-</option><option>B+</option><option>B</option><option>B-</option><option>C+</option><option>C</option><option>C-</option><option>D+</option><option>D</option><option>D-</option><option>F</option><option>P</option><option>NP</option><option>W</option></select></label>
+      <label>Level<select name="level"><option value="lower">Lower division</option><option value="upper">Upper division</option></select></label>
+      <fieldset class="wide areas"><legend>Counts for (seven-course pattern)</legend>
+        <label><input type="checkbox" name="areas" value="E"> English</label>
+        <label><input type="checkbox" name="areas" value="M"> Math</label>
+        <label><input type="checkbox" name="areas" value="H"> Arts &amp; humanities</label>
+        <label><input type="checkbox" name="areas" value="B"> Social &amp; behavioral</label>
+        <label><input type="checkbox" name="areas" value="S"> Physical &amp; biological</label>
+      </fieldset>
+      <div class="wide form-actions">
+        <button type="submit" id="save-course">Add course</button>
+        <button type="button" id="cancel-edit" class="ghost" hidden>Cancel</button>
+        <span class="hint">Not sure if a course transfers or which area it fills? Look it up on <a href="https://assist.org" target="_blank" rel="noopener">ASSIST</a>.</span>
+      </div>
+      <datalist id="terms"></datalist>
+    </form>
+    <div class="table-wrap"><table id="courses"><thead><tr>
+      <th>Course</th><th>School</th><th>Term</th><th>Units</th><th>Status</th><th>Transfers</th><th>Grade</th><th>Areas</th><th></th>
+    </tr></thead><tbody></tbody></table></div>
+    <p id="no-courses" class="empty">No courses yet. Add your first one above, or load the example.</p>
+  </section>
+
+  <section class="card">
+    <h2>AP exams</h2>
+    <p class="hint">UC gives credit for scores of 3, 4 or 5, using its <a href="https://admission.universityofcalifornia.edu/admission-requirements/ap-exam-credits/ap-credits/" target="_blank" rel="noopener">systemwide AP chart</a>. UC needs your official College Board score report.</p>
+    <form id="ap-form" class="inline-form">
+      <label>Exam<select name="exam" id="ap-exam"></select></label>
+      <label>Score<select name="score"><option>5</option><option>4</option><option selected>3</option><option>2</option><option>1</option></select></label>
+      <button type="submit">Add exam</button>
+    </form>
+    <div class="table-wrap"><table id="ap"><thead><tr><th>Exam</th><th>Score</th><th>Semester units</th><th>Note</th><th></th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Remaining terms</h2>
+    <div class="table-wrap"><table id="terms-table"><thead><tr><th>Term</th><th>Courses</th><th>Confirmed transferable units</th><th>Not confirmed</th></tr></thead><tbody></tbody></table></div>
+    <p class="hint">Need more units? Search online classes at other California community colleges on the <a href="https://search.cvc.edu/" target="_blank" rel="noopener">CVC Exchange</a>, then confirm each one transfers on <a href="https://assist.org" target="_blank" rel="noopener">ASSIST</a>.</p>
+  </section>
+
+  <footer class="foot">
+    <p><label><input type="checkbox" id="nonresident"> I'm not a California resident (2.8 GPA minimum instead of 2.4)</label></p>
+    <p>This is an estimate, not an official evaluation. UC decides credit from official transcripts, and campuses and majors have their own requirements. Rules from <a href="https://admission.universityofcalifornia.edu/admission-requirements/transfer-requirements/preparing-to-transfer/basic-requirements.html" target="_blank" rel="noopener">UC transfer requirements</a>. <a href="https://github.com/reydon920/uc-transfer-planner" target="_blank" rel="noopener">Source and issues on GitHub</a>.</p>
+  </footer>
+</main>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
