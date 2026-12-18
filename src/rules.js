@@ -1,4 +1,5 @@
-// UC junior-transfer rules used by the planner. Every limit below is a published UC rule; sources are listed in RULES.
+// UC junior-transfer and CSU upper-division transfer rules used by the planner. Every limit below is a published rule;
+// sources are listed in RULES and CSU_RULES.
 // The planner estimates. UC evaluates official transcripts, and each campus can apply its own course credit.
 import { AP_EXAMS, AP_GROUP_MAX, AP_MIN_SCORE, findExam } from "./ap-chart.js";
 
@@ -161,11 +162,12 @@ export function sevenCourse(plan) {
   };
 }
 
-export function gpa(plan) {
+/** GPA over completed letter-graded courses that transfer (`key` picks UC's or CSU's transferability answer). */
+export function gpa(plan, key = "transferable") {
   let points = 0, units = 0;
   for (const c of plan.courses || []) {
     const g = normGrade(c.grade);
-    if (c.transferable !== "yes" || c.status !== "completed" || !(g in GRADE_POINTS)) continue;
+    if (c[key] !== "yes" || c.status !== "completed" || !(g in GRADE_POINTS)) continue;
     const u = semesterUnits(c.units, c.system);
     points += GRADE_POINTS[g] * u;
     units += u;
@@ -220,6 +222,101 @@ export function evaluate(plan, { resident = true } = {}) {
     lowerDivision: { units: lowerDivision, cap: RULES.lowerDivisionCap },
     ready: projected >= RULES.unitsNeeded && pattern.complete && (g.value === null || g.value >= minGpa) && pnp <= RULES.passNoPassLimit,
     pendingCourses: inProgressCount,
+    warnings,
+  };
+}
+
+// ---------------------------------------------------------------- CSU upper-division transfer
+
+// CSU's published minimums for upper-division transfer (calstate.edu, read December 2026). Campuses and impacted majors
+// can ask for more; the planner checks only the systemwide minimums.
+export const CSU_RULES = {
+  unitsNeeded: 60, // semester units (90 quarter) of transferable college credit
+  geUnitsNeeded: 30, // of those, semester units (45 quarter) at a level equivalent to general education courses
+  minGpa: 2.0, // across all transferable college courses attempted
+  // An ordered list: as object keys, "2" would sort ahead of "1A".
+  goldenFour: [
+    ["1A", "English Composition"],
+    ["1B", "Critical Thinking and Composition"],
+    ["1C", "Oral Communication"],
+    ["2", "Mathematical Concepts and Quantitative Reasoning"],
+  ],
+  sources: [
+    "https://www.calstate.edu/apply/transfer/Pages/upper-division-transfer.aspx",
+    "https://www.calstate.edu/apply/transfer/Pages/External-Exam-Credit.aspx",
+  ],
+};
+
+// The four required areas need "a grade of C- or better"; CSU's page says nothing about Pass grades there.
+const GOLDEN_OK = new Set(["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-"]);
+const GOLDEN_AREAS = new Map(CSU_RULES.goldenFour);
+export const CSU_AREAS = [...GOLDEN_AREAS.keys(), "GE"]; // GE: any other general education area
+
+/** Units a course adds toward CSU's 60 (0 when not CSU-transferable, failed or withdrawn). */
+export function csuCredit(c) {
+  if (c.csuTransferable !== "yes") return 0;
+  if (NO_CREDIT.has(normGrade(c.grade))) return 0;
+  return semesterUnits(c.units, c.system);
+}
+
+/** One course for each of the four required areas; a course fills one area, finished work first. */
+export function goldenFour(plan) {
+  const candidates = (plan.courses || [])
+    .filter((c) => c.csuTransferable === "yes" && (c.csuAreas || []).some((a) => GOLDEN_AREAS.has(a)))
+    .map((c, order) => {
+      const grade = normGrade(c.grade);
+      const done = c.status === "completed" && GOLDEN_OK.has(grade);
+      // A completed course with a grade below C- (or a Pass) cannot fill an area; one with no grade yet is pending.
+      const usable = done || c.status !== "completed" || !grade;
+      return { c, done, usable, pass: c.status === "completed" && grade === "P", order };
+    });
+  const used = new Set();
+  const slots = CSU_RULES.goldenFour.map(([area, name]) => {
+    const fits = candidates.filter((x) => x.usable && !used.has(x) && x.c.csuAreas.includes(area))
+      .sort((x, y) => (y.done - x.done) || (x.c.csuAreas.length - y.c.csuAreas.length) || (x.order - y.order));
+    const pick = fits[0];
+    if (pick) used.add(pick);
+    return { area, name, course: pick ? [pick.c.code, pick.c.title].filter(Boolean).join(" ") : null, done: !!pick?.done };
+  });
+  const passOnly = candidates.filter((x) => x.pass).flatMap((x) => x.c.csuAreas.filter((a) => GOLDEN_AREAS.has(a)));
+  return { slots, missing: slots.filter((s) => !s.course).map((s) => s.area), passOnly: [...new Set(passOnly)] };
+}
+
+/** CSU upper-division eligibility: units, general education units, GPA and the four required areas. */
+export function evaluateCsu(plan) {
+  const courses = plan.courses || [];
+  const sum = (filter) => round(courses.filter(filter).reduce((s, c) => s + csuCredit(c), 0));
+  const isGe = (c) => (c.csuAreas || []).length > 0;
+  const completed = sum((c) => c.status === "completed");
+  const projected = sum(() => true);
+  const geCompleted = sum((c) => isGe(c) && c.status === "completed");
+  const geProjected = sum(isGe);
+  const unknown = round(courses.filter((c) => c.csuTransferable === "unknown" && !NO_CREDIT.has(normGrade(c.grade)))
+    .reduce((s, c) => s + semesterUnits(c.units, c.system), 0));
+  const g = gpa(plan, "csuTransferable");
+  const golden = goldenFour(plan);
+
+  const warnings = [];
+  if (projected < CSU_RULES.unitsNeeded) warnings.push(`Your plan reaches ${one(projected)} of ${CSU_RULES.unitsNeeded} CSU-transferable units. Add ${one(CSU_RULES.unitsNeeded - projected)} more.`);
+  if (geProjected < CSU_RULES.geUnitsNeeded) warnings.push(`Your plan has ${one(geProjected)} general education units; CSU needs ${CSU_RULES.geUnitsNeeded} of the ${CSU_RULES.unitsNeeded}.`);
+  if (unknown > 0) warnings.push(`${one(unknown)} units are not confirmed as CSU-transferable. Check each course on ASSIST.`);
+  if (g.value !== null && g.value < CSU_RULES.minGpa) warnings.push(`CSU-transferable GPA ${g.value} is below the ${CSU_RULES.minGpa} minimum.`);
+  if (golden.missing.length) warnings.push(`Still need a course in ${golden.missing.map((a) => `${a} ${GOLDEN_AREAS.get(a)}`).join(", ")} (C- or better).`);
+  for (const area of golden.passOnly.filter((a) => golden.missing.includes(a))) {
+    warnings.push(`Your ${area} course has a Pass grade. CSU asks for C- or better in this area and doesn't say a Pass counts; ask the campus.`);
+  }
+  if ((plan.ap || []).length) {
+    warnings.push("AP exams aren't counted toward CSU here yet. CSU uses its own exam chart, which can also fill these areas.");
+  }
+  const pending = courses.filter((c) => c.status !== "completed" && c.csuTransferable === "yes").length;
+  return {
+    units: { completed, projected, needed: round(Math.max(0, CSU_RULES.unitsNeeded - projected)), unknown },
+    ge: { completed: geCompleted, projected: geProjected, needed: CSU_RULES.geUnitsNeeded },
+    gpa: { ...g, minimum: CSU_RULES.minGpa },
+    goldenFour: golden.slots,
+    ready: projected >= CSU_RULES.unitsNeeded && geProjected >= CSU_RULES.geUnitsNeeded && !golden.missing.length
+      && (g.value === null || g.value >= CSU_RULES.minGpa),
+    pendingCourses: pending,
     warnings,
   };
 }

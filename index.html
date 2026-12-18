@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UC Transfer Planner</title>
-<meta name="description" content="Count your UC-transferable units, AP credit and seven-course pattern toward junior transfer. Free, private, runs in your browser.">
+<meta name="description" content="Count your UC-transferable units, AP credit and seven-course pattern toward junior transfer, and check CSU upper-division transfer minimums. Free, private, runs in your browser.">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="src/styles.css">
 </head>
@@ -12,7 +12,7 @@
 <header class="top">
   <div>
     <h1>UC Transfer Planner</h1>
-    <p class="sub">How close are you to 60 UC-transferable units and the seven-course pattern? Everything stays in this browser.</p>
+    <p class="sub">How close are you to 60 UC-transferable units and the seven-course pattern, and to CSU's transfer minimums? Everything stays in this browser.</p>
   </div>
   <div class="actions">
     <button id="export" type="button">Export plan</button>
@@ -46,6 +46,23 @@
     <div id="pattern" class="pattern"></div>
   </section>
 
+  <section class="card" id="csu">
+    <h2>CSU upper-division transfer</h2>
+    <p class="hint">The CSU asks for 60 semester (90 quarter) transferable units, 30 of them general education, a 2.0 GPA across all transferable courses, good standing at your last college, and a C- or better in one course in each of the four areas below (Cal-GETC 1A, 1B, 1C and 2; GE-Breadth A2, A3, A1 and B4). Mark CSU-transferability and areas on each course. Rules from the <a href="https://www.calstate.edu/apply/transfer/Pages/upper-division-transfer.aspx" target="_blank" rel="noopener">CSU upper-division transfer page</a>.</p>
+    <div class="headline">
+      <div class="big"><span id="csu-units">0</span><span class="of"> / 60 CSU units</span></div>
+      <div id="csu-status" class="pill"></div>
+    </div>
+    <div class="stats">
+      <div><span class="k">General education units</span><span id="csu-ge" class="v">0 / 30</span></div>
+      <div><span class="k">CSU-transferable GPA</span><span id="csu-gpa" class="v">–</span></div>
+      <div><span class="k">Unconfirmed units</span><span id="csu-unknown" class="v">0</span></div>
+    </div>
+    <div id="golden" class="pattern"></div>
+    <ul id="csu-warnings" class="warnings"></ul>
+    <p class="hint">Campuses and impacted majors can ask for more than these minimums. Good standing (being eligible to re-enroll at your last college) isn't something the planner can check.</p>
+  </section>
+
   <section class="card">
     <h2>Courses</h2>
     <form id="course-form" class="grid-form" autocomplete="off">
@@ -58,6 +75,7 @@
       <label>Term<input name="term" placeholder="Spring 2027" list="terms"></label>
       <label>Status<select name="status"><option value="completed">Completed</option><option value="in_progress">In progress</option><option value="planned">Planned</option></select></label>
       <label>UC-transferable?<select name="transferable"><option value="yes">Yes (on ASSIST / UC TCA)</option><option value="unknown">Not sure yet</option><option value="no">No</option></select></label>
+      <label>CSU-transferable?<select name="csuTransferable"><option value="yes">Yes (on ASSIST)</option><option value="unknown">Not sure yet</option><option value="no">No</option></select></label>
       <label>Grade<select name="grade"><option value="">None yet</option><option>A+</option><option>A</option><option>A-</option><option>B+</option><option>B</option><option>B-</option><option>C+</option><option>C</option><option>C-</option><option>D+</option><option>D</option><option>D-</option><option>F</option><option>P</option><option>NP</option><option>W</option></select></label>
       <label>Level<select name="level"><option value="lower">Lower division</option><option value="upper">Upper division</option></select></label>
       <fieldset class="wide areas"><legend>Counts for (seven-course pattern)</legend>
@@ -66,6 +84,13 @@
         <label><input type="checkbox" name="areas" value="H"> Arts &amp; humanities</label>
         <label><input type="checkbox" name="areas" value="B"> Social &amp; behavioral</label>
         <label><input type="checkbox" name="areas" value="S"> Physical &amp; biological</label>
+      </fieldset>
+      <fieldset class="wide areas"><legend>Counts for (CSU)</legend>
+        <label><input type="checkbox" name="csuAreas" value="1A"> 1A English composition</label>
+        <label><input type="checkbox" name="csuAreas" value="1B"> 1B Critical thinking and composition</label>
+        <label><input type="checkbox" name="csuAreas" value="1C"> 1C Oral communication</label>
+        <label><input type="checkbox" name="csuAreas" value="2"> 2 Math / quantitative reasoning</label>
+        <label><input type="checkbox" name="csuAreas" value="GE"> Another general education area</label>
       </fieldset>
       <div class="wide form-actions">
         <button type="submit" id="save-course">Add course</button>
@@ -99,7 +124,7 @@
 
   <footer class="foot">
     <p><label><input type="checkbox" id="nonresident"> I'm not a California resident (2.8 GPA minimum instead of 2.4)</label></p>
-    <p>This is an estimate, not an official evaluation. UC decides credit from official transcripts, and campuses and majors have their own requirements. Rules from <a href="https://admission.universityofcalifornia.edu/admission-requirements/transfer-requirements/preparing-to-transfer/basic-requirements.html" target="_blank" rel="noopener">UC transfer requirements</a>. <a href="https://github.com/reydon920/uc-transfer-planner" target="_blank" rel="noopener">Source and issues on GitHub</a>.</p>
+    <p>This is an estimate, not an official evaluation. UC and the CSU decide credit from official transcripts, and campuses and majors have their own requirements. Rules from <a href="https://admission.universityofcalifornia.edu/admission-requirements/transfer-requirements/preparing-to-transfer/basic-requirements.html" target="_blank" rel="noopener">UC transfer requirements</a>. <a href="https://github.com/reydon920/uc-transfer-planner" target="_blank" rel="noopener">Source and issues on GitHub</a>.</p>
   </footer>
 </main>
 <script type="module" src="src/app.js"></script>

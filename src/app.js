@@ -1,4 +1,4 @@
-import { evaluate, courseCredit, AREA_NAMES } from "./rules.js";
+import { evaluate, evaluateCsu, courseCredit, AREA_NAMES, CSU_AREAS } from "./rules.js";
 import { AP_EXAMS } from "./ap-chart.js";
 import { EXAMPLE_PLAN } from "./example.js";
 
@@ -54,9 +54,12 @@ function sanitize(data) {
       system: pick(c.system, ["semester", "quarter"], "semester"),
       status: pick(c.status, ["completed", "in_progress", "planned"], "planned"),
       transferable: pick(c.transferable, ["yes", "no", "unknown"], "unknown"),
+      // Plans saved before CSU support have no answer here; "unknown" asks the student to check rather than assume.
+      csuTransferable: pick(c.csuTransferable, ["yes", "no", "unknown"], "unknown"),
       grade: pick(String(c.grade || "").toUpperCase(), ["", "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F", "P", "NP", "W"], ""),
       level: pick(c.level, ["lower", "upper"], "lower"),
       areas: (Array.isArray(c.areas) ? c.areas : []).filter((a) => a in AREA_NAMES),
+      csuAreas: (Array.isArray(c.csuAreas) ? c.csuAreas : []).filter((a) => CSU_AREAS.includes(a)),
     })),
     ap: ap.slice(0, 60).map((a) => ({ id: str(a.id, 40) || uid(), exam: str(a.exam, 80), score: Math.max(1, Math.min(5, Number(a.score) || 1)) })),
   };
@@ -100,6 +103,20 @@ function render() {
     slot("Math", r.pattern.math, 1),
     slot("Breadth (2+ areas)", r.pattern.breadth, 4));
 
+  const csu = evaluateCsu(plan);
+  $("#csu-units").textContent = fmt(csu.units.projected);
+  $("#csu-ge").textContent = `${fmt(csu.ge.projected)} / ${csu.ge.needed}`;
+  $("#csu-gpa").textContent = csu.gpa.value === null ? "–" : csu.gpa.value.toFixed(2);
+  $("#csu-unknown").textContent = fmt(csu.units.unknown);
+  const csuStatus = $("#csu-status");
+  if (csu.ready && csu.pendingCourses === 0) { csuStatus.textContent = "Meets CSU minimums on paper"; csuStatus.className = "pill good"; }
+  else if (csu.ready) { csuStatus.textContent = "On track if every planned course is finished"; csuStatus.className = "pill ok"; }
+  else { csuStatus.textContent = csu.units.needed > 0 ? `${fmt(csu.units.needed)} units short` : "Areas, GE units or GPA incomplete"; csuStatus.className = "pill warn"; }
+  $("#golden").replaceChildren(...csu.goldenFour.map((s) => el("div", { class: "slot" },
+    el("h3", {}, `${s.area} ${s.name} `, el("span", { class: s.course ? "count done" : "count" }, s.course ? "1/1" : "0/1")),
+    el("ul", {}, el("li", { class: s.course ? (s.done ? "done" : "plan") : "none" }, s.course || "Nothing yet", s.course && !s.done ? el("small", {}, " · planned") : "")))));
+  $("#csu-warnings").replaceChildren(...csu.warnings.map((w) => el("li", {}, w)));
+
   const tbody = $("#courses tbody");
   tbody.replaceChildren(...plan.courses.map((c) => el("tr", {},
     el("td", {}, el("strong", {}, c.code), c.title ? el("div", { class: "muted" }, c.title) : ""),
@@ -107,9 +124,9 @@ function render() {
     el("td", {}, c.term),
     el("td", {}, `${fmt(c.units)} ${c.system === "quarter" ? "qtr" : "sem"}`, c.system === "quarter" ? el("div", { class: "muted" }, `${fmt(courseCredit({ ...c, transferable: "yes" }))} sem`) : ""),
     el("td", {}, STATUS[c.status]),
-    el("td", {}, { yes: "Yes", no: "No", unknown: "Check" }[c.transferable]),
+    el("td", {}, `UC ${{ yes: "Yes", no: "No", unknown: "Check" }[c.transferable]}`, el("div", { class: "muted" }, `CSU ${{ yes: "Yes", no: "No", unknown: "Check" }[c.csuTransferable]}`)),
     el("td", {}, c.grade || "–"),
-    el("td", {}, c.areas.join(", ") || "–"),
+    el("td", {}, c.areas.join(", ") || "–", c.csuAreas.length ? el("div", { class: "muted" }, `CSU ${c.csuAreas.join(", ")}`) : ""),
     el("td", { class: "row-actions" },
       el("button", { type: "button", class: "ghost small", onclick: () => edit(c.id) }, "Edit"),
       el("button", { type: "button", class: "ghost small danger", onclick: () => remove("courses", c.id) }, "Remove")))));
@@ -140,8 +157,9 @@ const form = $("#course-form");
 function edit(id) {
   const c = plan.courses.find((x) => x.id === id);
   if (!c) return;
-  for (const [k, v] of Object.entries(c)) if (form.elements[k] && k !== "areas") form.elements[k].value = v;
+  for (const [k, v] of Object.entries(c)) if (form.elements[k] && k !== "areas" && k !== "csuAreas") form.elements[k].value = v;
   form.querySelectorAll('input[name="areas"]').forEach((b) => { b.checked = c.areas.includes(b.value); });
+  form.querySelectorAll('input[name="csuAreas"]').forEach((b) => { b.checked = c.csuAreas.includes(b.value); });
   $("#save-course").textContent = "Save changes";
   $("#cancel-edit").hidden = false;
   form.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -159,7 +177,7 @@ function resetForm() {
 form.addEventListener("submit", (ev) => {
   ev.preventDefault();
   const f = new FormData(form);
-  const course = sanitize({ courses: [{ ...Object.fromEntries(f), areas: f.getAll("areas"), id: f.get("id") || uid() }] }).courses[0];
+  const course = sanitize({ courses: [{ ...Object.fromEntries(f), areas: f.getAll("areas"), csuAreas: f.getAll("csuAreas"), id: f.get("id") || uid() }] }).courses[0];
   update(() => {
     const i = plan.courses.findIndex((x) => x.id === course.id);
     if (i >= 0) plan.courses[i] = course; else plan.courses.push(course);
