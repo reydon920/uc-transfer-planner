@@ -1,71 +1,27 @@
 # UC Transfer Planner
 
-**Use it:** https://reydon920.github.io/uc-transfer-planner/
+**Use it here:** https://reydon920.github.io/uc-transfer-planner/
 
-A free planner for California students transferring to the University of California as a junior. Add your courses and AP scores, and it shows:
+If you're transferring, just list out your classes and AP scores and it adds everything up for you. When you take classes at more than one college, you usually end up counting units by hand from each transcript, and when that is done you still have to convert the quarter units to semester units (and figure out what your AP scores are worth). It’s easy to assume that every AP class counts the same, but it’s a completely different game when AP Calculus AB is only worth 2.6 semester units at UC and AP Precalculus is worth nothing.
 
-- how many UC-transferable units you have, split into completed, AP, in progress and planned, against the 60 semester (90 quarter) units UC requires
-- whether your courses and AP exams complete the seven-course pattern (2 English composition, 1 math, 4 breadth courses in at least two areas)
-- your transferable GPA against the 2.4 minimum (2.8 for nonresidents)
-- Pass/No Pass units against UC's 14-unit limit, and lower-division units against the 70-unit limit
-- which courses you still need to confirm on ASSIST, and how many units each remaining term adds
-- whether you meet the CSU's upper-division transfer minimums: 60 CSU-transferable units, 30 of them general education, a 2.0 GPA, and a C- or better in Cal-GETC areas 1A, 1B, 1C and 2
+It also checks the CSU transfer minimums to make sure you know where you stand for both. Your plan stays in your own browser instead of relying on an account or a server, so nothing gets uploaded. Look up every class on ASSIST too and mark whether the class transfers, because the planner can't check that for you.
 
-Your plan stays in your own browser. There's no account and no server, and nothing is uploaded. **Export plan** saves a JSON file you can import on another device or send to a counselor.
+## How to use it
 
-## Why it exists
-
-Students who take classes at more than one college, use the CVC Exchange, or have AP credit end up adding units by hand across transcripts, quarter and semester systems and UC's AP chart. Mistakes are easy to make. For example, AP Calculus AB counts for 2.6 semester units at UC, not 4, and AP Precalculus counts for nothing. This planner does that math the same way every time.
-
-## The rules it uses
-
-| Rule | Value | Source |
-|---|---|---|
-| Units needed | 60 semester / 90 quarter UC-transferable units by the end of spring before fall entry | [UC basic transfer requirements](https://admission.universityofcalifornia.edu/admission-requirements/transfer-requirements/preparing-to-transfer/basic-requirements.html) |
-| Quarter to semester | quarter units × 2/3 | UC states the requirement as 60 semester = 90 quarter units |
-| Seven-course pattern | 2 UC-E, 1 UC-M, 4 from at least two of UC-H, UC-B, UC-S; each course at least 3 semester or 4 quarter units, C or better | [UC transfer requirements](https://admission.universityofcalifornia.edu/counselors/preparing-transfer-students/transfer-requirements.html) |
-| Minimum GPA | 2.4 (California residents), 2.8 (nonresidents) | same |
-| Pass/No Pass | at most 14 semester units toward the 60 | same |
-| Lower-division limit | 70 semester units of course credit; AP units are not included | same |
-| AP credit | UC systemwide chart, score of 3 or higher, shared maximums (for example Calculus AB + BC together give at most 5.3 semester units), only one English composition course from AP, and an exam with two designations meets only one requirement | [UC AP credit chart](https://admission.universityofcalifornia.edu/admission-requirements/ap-exam-credits/ap-credits/) |
-
-### CSU upper-division transfer
-
-| Rule | Value | Source |
-|---|---|---|
-| Units needed | 60 semester / 90 quarter transferable units, of which 30 semester / 45 quarter are general education | [CSU upper-division transfer](https://www.calstate.edu/apply/transfer/Pages/upper-division-transfer.aspx) |
-| Minimum GPA | 2.0 across all transferable courses attempted (campuses and impacted majors can ask for more) | same |
-| Four required areas | one course each in Cal-GETC 1A English Composition, 1B Critical Thinking and Composition, 1C Oral Communication and 2 Mathematical Concepts and Quantitative Reasoning (GE-Breadth A2, A3, A1, B4), C- or better | same |
-| Good standing | eligible to re-enroll at your last college; the planner can't check this | same |
-
-Each course has its own CSU-transferable answer, because a course can transfer to one system and not the other. A Pass grade in one of the four areas is flagged rather than counted, since the CSU asks for C- or better and doesn't say a Pass meets it. CSU credit for AP exams isn't counted yet: the CSU uses its [own exam chart](https://www.calstate.edu/apply/transfer/Pages/External-Exam-Credit.aspx), and the planner says so whenever you've entered an exam.
-
-The AP values are in [src/ap-chart.js](src/ap-chart.js) and the rules are in [src/rules.js](src/rules.js), each with its source.
+1. Open the link and add your classes (or hit **Load example** to see how it works).
+2. Look up each class on [ASSIST](https://assist.org) and mark if it transfers.
+3. Add your AP scores.
+4. Hit **Export plan** to save a copy or send it to a counselor.
 
 ## What it can't tell you
 
-- **Whether a specific course transfers.** You mark each course as transferable after checking [ASSIST](https://assist.org). The planner flags any course you haven't confirmed.
-- **Campus and major requirements.** Each campus has its own major preparation, higher GPA expectations and course credit for AP exams.
-- **Admission.** Meeting the minimums makes you eligible to be considered. It doesn't guarantee admission.
+- If a specific class transfers. That's what ASSIST is for.
+- What each campus or major wants on top of the minimums.
+- If you'll get in. Meeting the minimums only makes you eligible, and UC goes off your official transcripts.
 
-These numbers are an estimate. UC evaluates your official transcripts and score reports.
+Every rule and its source is in [the rules](docs/RULES.md). Found a wrong number? [Open an issue](https://github.com/reydon920/uc-transfer-planner/issues) and link the source.
 
-## Run it locally
-
-The page is plain HTML and JavaScript with no build step and no dependencies. Browsers don't load JavaScript modules from `file://`, so serve the folder:
-
-```sh
-python -m http.server 8765
-# open http://127.0.0.1:8765
-```
-
-Run the tests (Node 20 or newer, no installs):
-
-```sh
-node --test
-```
-
-## Roadmap
+## Coming next
 
 - CSU credit for AP exams, from the CSU's external exam chart
 - Cal-GETC area tracking alongside the seven-course pattern
@@ -73,8 +29,13 @@ node --test
 - IB and A-Level exams
 - Links from each planned course to its CVC Exchange listing
 
-Found a wrong number or a rule that changed? [Open an issue](https://github.com/reydon920/uc-transfer-planner/issues) and include the source.
+## Run it locally
+
+```sh
+python -m http.server 8765   # then open http://127.0.0.1:8765
+node --test                  # tests, Node 20 or newer
+```
 
 ## License
 
-MIT
+[MIT](LICENSE)
