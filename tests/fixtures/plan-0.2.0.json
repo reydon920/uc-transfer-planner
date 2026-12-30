@@ -1,0 +1,264 @@
+{
+  "nonresident": false,
+  "courses": [
+    {
+      "id": "f2cdceb3-0541-475d-bcec-94a02fca769b",
+      "school": "Example Community College",
+      "code": "ENGL C1000",
+      "title": "Academic Reading and Writing",
+      "term": "Fall 2025",
+      "units": 3,
+      "system": "semester",
+      "status": "completed",
+      "transferable": "yes",
+      "csuTransferable": "yes",
+      "grade": "A",
+      "level": "lower",
+      "areas": [
+        "E"
+      ],
+      "csuAreas": [
+        "1A"
+      ]
+    },
+    {
+      "id": "c703dfa7-f6bb-4fdc-b4aa-b710f9b1dd84",
+      "school": "Example Community College",
+      "code": "ECON C2002",
+      "title": "Principles of Macroeconomics",
+      "term": "Fall 2025",
+      "units": 3,
+      "system": "semester",
+      "status": "completed",
+      "transferable": "yes",
+      "csuTransferable": "yes",
+      "grade": "A-",
+      "level": "lower",
+      "areas": [
+        "B"
+      ],
+      "csuAreas": [
+        "GE"
+      ]
+    },
+    {
+      "id": "98f8259f-649d-4b8b-b051-bf520375e1c9",
+      "school": "Example Community College",
+      "code": "BUS 1",
+      "title": "Introduction to Business",
+      "term": "Fall 2025",
+      "units": 3,
+      "system": "semester",
+      "status": "completed",
+      "transferable": "yes",
+      "csuTransferable": "yes",
+      "grade": "A",
+      "level": "lower",
+      "areas": [],
+      "csuAreas": []
+    },
+    {
+      "id": "94b2c055-6891-4cdb-9ab6-5f01c5243b54",
+      "school": "Example Community College",
+      "code": "PSYC C1000",
+      "title": "Introduction to Psychology",
+      "term": "Spring 2026",
+      "units": 3,
+      "system": "semester",
+      "status": "completed",
+      "transferable": "yes",
+      "csuTransferable": "yes",
+      "grade": "B+",
+      "level": "lower",
+      "areas": [
+        "B"
+      ],
+      "csuAreas": [
+        "GE"
+      ]
+    },
+    {
+      "id": "224e31fe-073c-4035-9208-dd4c8268054d",
+      "school": "Example Community College",
+      "code": "PHIL 1",
+      "title": "Introduction to Philosophy",
+      "term": "Spring 2026",
+      "units": 3,
+      "system": "semester",
+      "status": "completed",
+      "transferable": "yes",
+      "csuTransferable": "yes",
+      "grade": "A",
+      "level": "lower",
+      "areas": [
+        "H"
+      ],
+      "csuAreas": [
+        "GE"
+      ]
+    },
+    {
+      "id": "9fcd6c0e-301f-45be-ac04-da9f13dd8cd5",
+      "school": "Example Community College",
+      "code": "ACCT 1A",
+      "title": "Financial Accounting",
+      "term": "Spring 2026",
+      "units": 4,
+      "system": "semester",
+      "status": "completed",
+      "transferable": "yes",
+      "csuTransferable": "yes",
+      "grade": "B",
+      "level": "lower",
+      "areas": [],
+      "csuAreas": []
+    },
+    {
+      "id": "a95d50b5-de0e-45b5-8e1b-db18e4451ad2",
+      "school": "Example State University",
+      "code": "STAT 1",
+      "title": "Introduction to Statistics",
+      "term": "Fall 2026",
+      "units": 4,
+      "system": "quarter",
+      "status": "completed",
+      "transferable": "yes",
+      "csuTransferable": "yes",
+      "grade": "A",
+      "level": "lower",
+      "areas": [
+        "M"
+      ],
+      "csuAreas": [
+        "2"
+      ]
+    },
+    {
+      "id": "492e77fb-8f4f-4a9a-9933-349c57363a12",
+      "school": "Example State University",
+      "code": "COMM 10",
+      "title": "Public Speaking",
+      "term": "Fall 2026",
+      "units": 4,
+      "system": "quarter",
+      "status": "in_progress",
+      "transferable": "yes",
+      "csuTransferable": "yes",
+      "grade": "",
+      "level": "lower",
+      "areas": [],
+      "csuAreas": [
+        "1C"
+      ]
+    },
+    {
+      "id": "3e0370f5-e6bb-4eed-b078-124595e045cf",
+      "school": "Example Community College",
+      "code": "ENGL C1001",
+      "title": "Critical Thinking and Writing",
+      "term": "Spring 2027",
+      "units": 4,
+      "system": "semester",
+      "status": "planned",
+      "transferable": "yes",
+      "csuTransferable": "yes",
+      "grade": "",
+      "level": "lower",
+      "areas": [
+        "E"
+      ],
+      "csuAreas": [
+        "1B"
+      ]
+    },
+    {
+      "id": "ec3e0138-a3f1-4dd7-863a-fdd981194fc9",
+      "school": "Example Community College",
+      "code": "ECON C2001",
+      "title": "Principles of Microeconomics",
+      "term": "Spring 2027",
+      "units": 3,
+      "system": "semester",
+      "status": "planned",
+      "transferable": "yes",
+      "csuTransferable": "yes",
+      "grade": "",
+      "level": "lower",
+      "areas": [
+        "B"
+      ],
+      "csuAreas": [
+        "GE"
+      ]
+    },
+    {
+      "id": "2121459f-ced6-4231-9bd7-c3495d12482b",
+      "school": "Example Community College",
+      "code": "MATH 2",
+      "title": "Calculus II",
+      "term": "Spring 2027",
+      "units": 5,
+      "system": "semester",
+      "status": "planned",
+      "transferable": "yes",
+      "csuTransferable": "yes",
+      "grade": "",
+      "level": "lower",
+      "areas": [
+        "M"
+      ],
+      "csuAreas": [
+        "2"
+      ]
+    },
+    {
+      "id": "1110d0e2-f367-4015-ac2e-a6b4ec90df4b",
+      "school": "Example Community College",
+      "code": "ACCT 1B",
+      "title": "Managerial Accounting",
+      "term": "Spring 2027",
+      "units": 4,
+      "system": "semester",
+      "status": "planned",
+      "transferable": "unknown",
+      "csuTransferable": "unknown",
+      "grade": "",
+      "level": "lower",
+      "areas": [],
+      "csuAreas": []
+    },
+    {
+      "id": "4d7ed5d5-4330-4f4c-8507-fc02639227b3",
+      "school": "Example Community College",
+      "code": "KIN 5",
+      "title": "Yoga",
+      "term": "Spring 2027",
+      "units": 1,
+      "system": "semester",
+      "status": "planned",
+      "transferable": "yes",
+      "csuTransferable": "yes",
+      "grade": "P",
+      "level": "lower",
+      "areas": [],
+      "csuAreas": []
+    }
+  ],
+  "ap": [
+    {
+      "id": "ac49e69e-b3fc-455f-be15-7c1f9420e15c",
+      "exam": "Calculus AB",
+      "score": 4
+    },
+    {
+      "id": "71c4956b-c232-41c3-9f9a-79eec80f18d2",
+      "exam": "Physics 1",
+      "score": 3
+    },
+    {
+      "id": "d11a0d88-e3be-458f-942b-62aa209906e2",
+      "exam": "Precalculus",
+      "score": 4
+    }
+  ]
+}

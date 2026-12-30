@@ -1,5 +1,5 @@
-// UC junior-transfer and CSU upper-division transfer rules used by the planner. Every limit below is a published rule;
-// sources are listed in RULES and CSU_RULES.
+// UC junior-transfer, CSU upper-division transfer and Cal-GETC rules used by the planner. Every limit below is a
+// published rule; sources are listed in RULES, CSU_RULES and CALGETC_RULES.
 // The planner estimates. UC evaluates official transcripts, and each campus can apply its own course credit.
 import { AP_EXAMS, AP_GROUP_MAX, AP_MIN_SCORE, findExam } from "./ap-chart.js";
 
@@ -319,6 +319,179 @@ export function evaluateCsu(plan) {
     pendingCourses: pending,
     warnings,
   };
+}
+
+// ---------------------------------------------------------------- Cal-GETC coursework checklist
+
+// Coursework rules from the ICAS Cal-GETC Standards, version 1.4 (2026); section numbers are in docs/DETAILS.md.
+// Whether a course is approved for an area comes from ASSIST, so the student enters it. Exam credit isn't evaluated here.
+export const CALGETC_RULES = {
+  courseUnits: { semester: 3, quarter: 4 },
+  labUnits: { semester: 1, quarter: 1 }, // a stand-alone lab (5C)
+  area4Units: { semester: 6, quarter: 8 },
+  area5Units: { semester: 7, quarter: 9 },
+  // English composition and math courses this small can count only as part of an approved sequence of two or more.
+  sequenceUnits: { semester: 2, quarter: 3 },
+  sequenceAreas: ["1A", "2"],
+  passLimit: { semester: 14, quarter: 21 },
+  // An ordered list: as object keys, "2" would sort ahead of "1A".
+  areas: [
+    ["1A", "English Composition"],
+    ["1B", "Critical Thinking and Composition"],
+    ["1C", "Oral Communication"],
+    ["2", "Mathematical Concepts and Quantitative Reasoning"],
+    ["3A", "Arts"],
+    ["3B", "Humanities"],
+    ["4", "Social and Behavioral Sciences"],
+    ["5A", "Physical Science"],
+    ["5B", "Biological Science"],
+    ["5C", "Laboratory"],
+    ["6", "Ethnic Studies"],
+  ],
+  source: "https://icas-ca.org/wp-content/uploads/2026/07/Cal-GETC_Standards_1v4_Final_r.pdf",
+};
+export const CALGETC_AREAS = CALGETC_RULES.areas.map(([area]) => area);
+
+const GETC_OK = new Set(["A+", "A", "A-", "B+", "B", "B-", "C+", "C"]);
+const RANK = { missing: 0, review: 1, projected: 2, completed: 3 };
+const weakest = (statuses) => statuses.reduce((a, b) => (RANK[b] < RANK[a] ? b : a));
+const byRank = (x, y) => RANK[y.status] - RANK[x.status]; // sort() is stable, so ties keep the student's order
+const systemOf = (c) => (c.system === "quarter" ? "quarter" : "semester");
+const labelOf = (c) => [c.code, c.title].filter(Boolean).join(" ").trim() || "Course";
+const nameOf = (c) => c.code || c.title || "This course";
+const disciplineKey = (c) => String(c.calgetcDiscipline || "").toLowerCase().replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Compares courses with an area's unit minimum. Units convert only when both systems are mixed, whichever way helps. */
+export function areaUnits(courses, min) {
+  const sum = (system) => courses.filter((c) => systemOf(c) === system).reduce((s, c) => s + (Number(c.units) || 0), 0);
+  const semester = sum("semester"), quarter = sum("quarter");
+  if (!quarter) return { units: round(semester), system: "semester", needed: min.semester, met: semester >= min.semester };
+  if (!semester) return { units: round(quarter), system: "quarter", needed: min.quarter, met: quarter >= min.quarter };
+  const asQuarter = round(quarter + semester * 1.5), asSemester = round(semester + (quarter * 2) / 3);
+  if (asQuarter < min.quarter && asSemester >= min.semester) return { units: asSemester, system: "semester", needed: min.semester, met: true };
+  return { units: asQuarter, system: "quarter", needed: min.quarter, met: asQuarter >= min.quarter };
+}
+
+/** What one course can do for its area: a status, or a `problem` that keeps it from counting. */
+function getcCourse(c) {
+  const grade = normGrade(c.grade), system = systemOf(c), area = c.calgetcArea, name = nameOf(c);
+  const units = Number(c.units) || 0;
+  const min = (area === "5C" ? CALGETC_RULES.labUnits : CALGETC_RULES.courseUnits)[system];
+  const item = { c, area, status: "missing", notes: [], problem: "", short: false };
+  if (c.transferable === "no" || c.csuTransferable === "no") {
+    return { ...item, problem: `${name} is marked as not transferable. Cal-GETC courses must transfer to both UC and CSU.` };
+  }
+  if (grade && grade !== "P" && !GETC_OK.has(grade)) return { ...item, problem: `${name} has a grade of ${grade}. Cal-GETC needs a C or better.` };
+  const notes = [];
+  if (grade === "P") notes.push(`${name} has a Pass grade. It counts only if the college's policy says a Pass equals a C or better, and at most ${CALGETC_RULES.passLimit.semester} semester units of Pass work can count.`);
+  if (c.transferable !== "yes" || c.csuTransferable !== "yes") notes.push(`Confirm on ASSIST that ${name} transfers to both UC and CSU.`);
+  if (c.level === "upper") notes.push(`${name} is upper division, which counts only in limited cases.`);
+  const status = notes.length ? "review" : c.status === "completed" && grade ? "completed" : "projected";
+  if (c.status === "completed" && !grade) notes.push(`Add the grade for ${name}. It needs a C or better.`);
+  if (units < min) {
+    const short = CALGETC_RULES.sequenceAreas.includes(area) && units >= CALGETC_RULES.sequenceUnits[system];
+    return { ...item, short, problem: `${name} has ${one(units)} ${system} unit${units === 1 ? "" : "s"}. Area ${area} needs at least ${min} ${system} unit${min === 1 ? "" : "s"}${short ? ", unless a counselor approves it as part of a sequence" : ""}.` };
+  }
+  return { ...item, status, notes };
+}
+
+const requirement = (area, name, status, items, notes) => ({
+  area, name, status, notes: [...new Set(notes)],
+  courses: items.map((x) => ({ id: x.c.id, label: labelOf(x.c), status: x.status, discipline: x.area === "4" ? x.c.calgetcDiscipline || "" : "" })),
+});
+
+function singleCourse(area, name, items) {
+  const pick = items.filter((x) => !x.problem).sort(byRank)[0];
+  if (pick) return requirement(area, name, pick.status, [pick], pick.notes);
+  const sequence = items.filter((x) => x.short);
+  if (sequence.length > 1) {
+    return requirement(area, name, "review", sequence.map((x) => ({ ...x, status: "review" })),
+      [`${sequence.map((x) => nameOf(x.c)).join(" and ")} are each too small to count alone. Ask a counselor if they are an approved sequence.`]);
+  }
+  return requirement(area, name, "missing", [], items.map((x) => x.problem));
+}
+
+/** Area 4 takes two courses from different disciplines: the best course from each, then the best two of those. */
+function socialSciences(name, items) {
+  const usable = items.filter((x) => !x.problem).sort(byRank);
+  const known = usable.filter((x) => disciplineKey(x.c));
+  const picks = known.filter((x, i) => known.findIndex((y) => disciplineKey(y.c) === disciplineKey(x.c)) === i).slice(0, 2);
+  if (picks.length === 2 && areaUnits(picks.map((x) => x.c), CALGETC_RULES.area4Units).met) {
+    return requirement("4", name, weakest(picks.map((x) => x.status)), picks, picks.flatMap((x) => x.notes));
+  }
+  const notes = usable.filter((x) => !known.includes(x)).map((x) => `Add the discipline for ${nameOf(x.c)}.`);
+  if (known.length > 1) notes.push(`Your Area 4 courses are all in ${picks[0].c.calgetcDiscipline.trim()}. Add one from a second discipline, or ask a counselor if they are an approved interdisciplinary sequence.`);
+  else if (known.length === 1) notes.push("Add one more course from a second discipline.");
+  return requirement("4", name, "missing", picks, [...notes, ...picks.flatMap((x) => x.notes), ...items.map((x) => x.problem).filter(Boolean)]);
+}
+
+/** Area 5 is decided together, because the lab has to belong to one of the two lectures the plan uses. */
+function sciences(names, items) {
+  const usable = items.filter((x) => !x.problem);
+  const physical = usable.filter((x) => x.area === "5A"), biological = usable.filter((x) => x.area === "5B");
+  const standAlone = usable.filter((x) => x.area === "5C");
+  const labsFor = new Map([...physical, ...biological].map((x) => [x, standAlone.filter((l) => x.c.id && l.c.calgetcLecture === x.c.id)]));
+
+  const evaluatePair = (a, b) => {
+    const lectures = [a, b].filter(Boolean);
+    const linked = lectures.flatMap((x) => labsFor.get(x).map((l) => ({ ...l, status: weakest([l.status, x.status]) })));
+    const lab = [...lectures.filter((x) => x.c.calgetcLab === true), ...linked].sort(byRank)[0];
+    // Finished work first, so the total is complete as soon as completed courses reach the minimum.
+    const counted = [...lectures, ...linked].sort(byRank);
+    let total = "missing";
+    if (a && b) {
+      const enough = counted.findIndex((_, i) => areaUnits(counted.slice(0, i + 1).map((x) => x.c), CALGETC_RULES.area5Units).met);
+      if (enough >= 0) total = counted[enough].status;
+    }
+    const statuses = [a, b, lab].map((x) => x?.status || "missing").concat(total);
+    // Filling a requirement matters more than how firmly another one is filled.
+    return { a, b, lab, counted, statuses, score: statuses.reduce((s, x) => s + RANK[x] + (x === "missing" ? 0 : 10), 0) };
+  };
+  let best = evaluatePair();
+  for (const a of [undefined, ...physical]) for (const b of [undefined, ...biological]) {
+    const next = evaluatePair(a, b);
+    if (next.score > best.score) best = next;
+  }
+
+  const problems = (area) => items.filter((x) => x.area === area).map((x) => x.problem).filter(Boolean);
+  const lecture = (area, pick) => requirement(area, names.get(area), pick?.status || "missing", pick ? [pick] : [], pick ? pick.notes : problems(area));
+  const labNotes = best.lab ? best.lab.notes
+    : [...standAlone.map((l) => `${nameOf(l.c)} counts only when it is linked to the lecture used for 5A or 5B.`), ...problems("5C")];
+
+  let [, , , total] = best.statuses;
+  const totalNotes = [];
+  if (total === "missing" && best.a && best.b) {
+    const have = areaUnits(best.counted.map((x) => x.c), CALGETC_RULES.area5Units);
+    totalNotes.push(`${one(have.units)} of ${have.needed} ${have.system} units.`);
+    if (areaUnits([...physical, ...biological, ...best.counted.filter((x) => x.area === "5C")].map((x) => x.c), CALGETC_RULES.area5Units).met) {
+      total = "review";
+      totalNotes.push("Your extra science course would reach the minimum. Ask a counselor if it can count.");
+    }
+  }
+  const { semester, quarter } = CALGETC_RULES.area5Units;
+  return [
+    lecture("5A", best.a), lecture("5B", best.b),
+    requirement("5C", names.get("5C"), best.lab?.status || "missing", best.lab ? [best.lab] : [], labNotes),
+    requirement("5", `Science units (${semester} semester or ${quarter} quarter)`, total, best.counted, totalNotes),
+  ];
+}
+
+/** Every Cal-GETC coursework requirement as completed, projected, missing or needing a counselor's review. */
+export function evaluateCalgetc(plan) {
+  const items = (plan.courses || []).filter((c) => CALGETC_AREAS.includes(c.calgetcArea)).map(getcCourse);
+  const names = new Map(CALGETC_RULES.areas);
+  const inArea = (...areas) => items.filter((x) => areas.includes(x.area));
+  const requirements = CALGETC_RULES.areas.flatMap(([area, name]) => {
+    if (area === "4") return [socialSciences(name, inArea("4"))];
+    if (area === "5A") return sciences(names, inArea("5A", "5B", "5C"));
+    if (area === "5B" || area === "5C") return []; // decided with 5A
+    return [singleCourse(area, name, inArea(area))];
+  });
+  const counts = { completed: 0, projected: 0, review: 0, missing: 0 };
+  for (const r of requirements) counts[r.status] += 1;
+  const warnings = [];
+  if ((plan.ap || []).length) warnings.push("Exam credit isn't counted in this checklist. Ask a counselor which Cal-GETC areas your AP scores fill.");
+  return { requirements, counts, missing: requirements.filter((r) => r.status === "missing").map((r) => r.area), complete: counts.completed === requirements.length, warnings };
 }
 
 export { AP_EXAMS };

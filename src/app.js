@@ -1,4 +1,5 @@
-import { evaluate, evaluateCsu, courseCredit, AREA_NAMES, CSU_AREAS } from "./rules.js";
+import { evaluate, evaluateCsu, evaluateCalgetc, courseCredit, AREA_NAMES, CALGETC_RULES } from "./rules.js";
+import { blank, sanitize, uid } from "./plan.js";
 import { AP_EXAMS } from "./ap-chart.js";
 import { EXAMPLE_PLAN } from "./example.js";
 
@@ -14,13 +15,9 @@ const el = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat()) n.append(kid instanceof Node ? kid : document.createTextNode(String(kid ?? "")));
   return n;
 };
-const uid = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 const fmt = (n) => (Math.round(n * 10) / 10).toString();
 const STATUS = { completed: "Completed", in_progress: "In progress", planned: "Planned" };
-
-function blank() {
-  return { courses: [], ap: [], nonresident: false };
-}
+const GETC_STATUS = { completed: "Completed", projected: "Projected", missing: "Missing", review: "Needs review" };
 
 function load() {
   try {
@@ -37,32 +34,6 @@ function persist() {
   } catch {
     /* private mode or storage blocked: the plan still works for this visit; Export keeps a copy */
   }
-}
-
-// Imported files are untrusted: keep only known fields and types.
-function sanitize(data) {
-  const pick = (v, allowed, dflt) => (allowed.includes(v) ? v : dflt);
-  const str = (v, max = 120) => (typeof v === "string" ? v.slice(0, max) : "");
-  const courses = Array.isArray(data?.courses) ? data.courses : [];
-  const ap = Array.isArray(data?.ap) ? data.ap : [];
-  return {
-    nonresident: data?.nonresident === true,
-    courses: courses.slice(0, 500).map((c) => ({
-      id: str(c.id, 40) || uid(),
-      school: str(c.school), code: str(c.code, 40), title: str(c.title), term: str(c.term, 40),
-      units: Math.max(0, Math.min(30, Number(c.units) || 0)),
-      system: pick(c.system, ["semester", "quarter"], "semester"),
-      status: pick(c.status, ["completed", "in_progress", "planned"], "planned"),
-      transferable: pick(c.transferable, ["yes", "no", "unknown"], "unknown"),
-      // Plans saved before CSU support have no answer here; "unknown" asks the student to check rather than assume.
-      csuTransferable: pick(c.csuTransferable, ["yes", "no", "unknown"], "unknown"),
-      grade: pick(String(c.grade || "").toUpperCase(), ["", "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F", "P", "NP", "W"], ""),
-      level: pick(c.level, ["lower", "upper"], "lower"),
-      areas: (Array.isArray(c.areas) ? c.areas : []).filter((a) => a in AREA_NAMES),
-      csuAreas: (Array.isArray(c.csuAreas) ? c.csuAreas : []).filter((a) => CSU_AREAS.includes(a)),
-    })),
-    ap: ap.slice(0, 60).map((a) => ({ id: str(a.id, 40) || uid(), exam: str(a.exam, 80), score: Math.max(1, Math.min(5, Number(a.score) || 1)) })),
-  };
 }
 
 let plan = load();
@@ -117,6 +88,8 @@ function render() {
     el("ul", {}, el("li", { class: s.course ? (s.done ? "done" : "plan") : "none" }, s.course || "Nothing yet", s.course && !s.done ? el("small", {}, " · planned") : "")))));
   $("#csu-warnings").replaceChildren(...csu.warnings.map((w) => el("li", {}, w)));
 
+  renderCalgetc();
+
   const tbody = $("#courses tbody");
   tbody.replaceChildren(...plan.courses.map((c) => el("tr", {},
     el("td", {}, el("strong", {}, c.code), c.title ? el("div", { class: "muted" }, c.title) : ""),
@@ -126,7 +99,8 @@ function render() {
     el("td", {}, STATUS[c.status]),
     el("td", {}, `UC ${{ yes: "Yes", no: "No", unknown: "Check" }[c.transferable]}`, el("div", { class: "muted" }, `CSU ${{ yes: "Yes", no: "No", unknown: "Check" }[c.csuTransferable]}`)),
     el("td", {}, c.grade || "–"),
-    el("td", {}, c.areas.join(", ") || "–", c.csuAreas.length ? el("div", { class: "muted" }, `CSU ${c.csuAreas.join(", ")}`) : ""),
+    el("td", {}, c.areas.join(", ") || "–", c.csuAreas.length ? el("div", { class: "muted" }, `CSU ${c.csuAreas.join(", ")}`) : "",
+      c.calgetcArea ? el("div", { class: "muted" }, `Cal-GETC ${c.calgetcArea}${c.calgetcLab ? " + lab" : ""}`) : ""),
     el("td", { class: "row-actions" },
       el("button", { type: "button", class: "ghost small", onclick: () => edit(c.id) }, "Edit"),
       el("button", { type: "button", class: "ghost small danger", onclick: () => remove("courses", c.id) }, "Remove")))));
@@ -143,6 +117,24 @@ function render() {
   $("#terms").replaceChildren(...[...new Set(plan.courses.map((c) => c.term).filter(Boolean))].map((t) => el("option", { value: t })));
 }
 
+function renderCalgetc() {
+  const { requirements, counts, complete, warnings } = evaluateCalgetc(plan);
+  $("#getc-done").textContent = counts.completed;
+  $("#getc-total").textContent = ` / ${requirements.length} requirements`;
+  const status = $("#getc-status");
+  if (complete) { status.textContent = "Coursework complete on paper"; status.className = "pill good"; }
+  else if (counts.missing) { status.textContent = `${counts.missing} still missing`; status.className = "pill warn"; }
+  else if (counts.review) { status.textContent = `${counts.review} to review with a counselor`; status.className = "pill ok"; }
+  else { status.textContent = "On track if every planned course is finished"; status.className = "pill ok"; }
+  for (const key of ["projected", "missing", "review"]) $(`#getc-${key}`).textContent = counts[key];
+  $("#getc").replaceChildren(...requirements.map((r) => el("div", { class: "slot", "data-area": r.area, "data-status": r.status },
+    el("h3", {}, `${r.area} ${r.name} `, el("span", { class: `state ${r.status}` }, GETC_STATUS[r.status])),
+    el("ul", {}, r.courses.length ? r.courses.map((c) => el("li", { class: c.status === "completed" ? "done" : "plan" }, c.label,
+      c.discipline ? el("small", {}, ` · ${c.discipline}`) : "", c.status === "completed" ? "" : el("small", {}, ` · ${GETC_STATUS[c.status].toLowerCase()}`))) : el("li", { class: "none" }, "Nothing yet")),
+    ...r.notes.map((n) => el("p", { class: "note" }, n)))));
+  $("#getc-warnings").replaceChildren(...warnings.map((w) => el("li", {}, w)));
+}
+
 function update(mutator) {
   mutator();
   persist();
@@ -150,16 +142,38 @@ function update(mutator) {
 }
 
 function remove(list, id) {
-  update(() => { plan[list] = plan[list].filter((x) => x.id !== id); });
+  update(() => {
+    plan[list] = plan[list].filter((x) => x.id !== id);
+    for (const c of plan.courses) if (c.calgetcLecture === id) c.calgetcLecture = "";
+  });
 }
 
 const form = $("#course-form");
+$("#getc-area").append(...CALGETC_RULES.areas.map(([area, name]) => el("option", { value: area }, area === "5C" ? "5C Stand-alone laboratory" : `${area} ${name}`)));
+
+// Shows only the Cal-GETC details the chosen area needs, and lists the plan's science lectures for a stand-alone lab.
+function syncCalgetc(lecture = form.elements.calgetcLecture.value) {
+  const area = form.elements.calgetcArea.value;
+  $("#getc-discipline").hidden = area !== "4";
+  form.elements.calgetcDiscipline.required = area === "4";
+  $("#getc-lab").hidden = area !== "5A" && area !== "5B";
+  $("#getc-lecture").hidden = area !== "5C";
+  const lectures = plan.courses.filter((c) => ["5A", "5B"].includes(c.calgetcArea) && c.id !== form.elements.id.value);
+  form.elements.calgetcLecture.replaceChildren(
+    el("option", { value: "" }, lectures.length ? "Choose the lecture" : "Add the 5A or 5B lecture first"),
+    ...lectures.map((c) => el("option", { value: c.id }, `${c.calgetcArea} ${[c.code, c.title].filter(Boolean).join(" ")}`)));
+  form.elements.calgetcLecture.value = lectures.some((c) => c.id === lecture) ? lecture : "";
+}
+form.elements.calgetcArea.addEventListener("change", () => syncCalgetc());
+
 function edit(id) {
   const c = plan.courses.find((x) => x.id === id);
   if (!c) return;
-  for (const [k, v] of Object.entries(c)) if (form.elements[k] && k !== "areas" && k !== "csuAreas") form.elements[k].value = v;
+  for (const [k, v] of Object.entries(c)) if (form.elements[k] && !["areas", "csuAreas", "calgetcLab"].includes(k)) form.elements[k].value = v;
   form.querySelectorAll('input[name="areas"]').forEach((b) => { b.checked = c.areas.includes(b.value); });
   form.querySelectorAll('input[name="csuAreas"]').forEach((b) => { b.checked = c.csuAreas.includes(b.value); });
+  form.elements.calgetcLab.checked = c.calgetcLab;
+  syncCalgetc(c.calgetcLecture);
   $("#save-course").textContent = "Save changes";
   $("#cancel-edit").hidden = false;
   form.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -173,11 +187,12 @@ function resetForm() {
   form.elements.status.value = keep.status;
   $("#save-course").textContent = "Add course";
   $("#cancel-edit").hidden = true;
+  syncCalgetc("");
 }
 form.addEventListener("submit", (ev) => {
   ev.preventDefault();
   const f = new FormData(form);
-  const course = sanitize({ courses: [{ ...Object.fromEntries(f), areas: f.getAll("areas"), csuAreas: f.getAll("csuAreas"), id: f.get("id") || uid() }] }).courses[0];
+  const course = sanitize({ courses: [{ ...Object.fromEntries(f), areas: f.getAll("areas"), csuAreas: f.getAll("csuAreas"), calgetcLab: f.has("calgetcLab"), id: f.get("id") || uid() }] }).courses[0];
   update(() => {
     const i = plan.courses.findIndex((x) => x.id === course.id);
     if (i >= 0) plan.courses[i] = course; else plan.courses.push(course);
@@ -224,3 +239,4 @@ $("#clear").addEventListener("click", () => {
 });
 
 render();
+syncCalgetc("");

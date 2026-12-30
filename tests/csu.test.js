@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateCsu, goldenFour, csuCredit, gpa, CSU_RULES } from "../src/rules.js";
+import { evaluateCsu, evaluateCalgetc, goldenFour, csuCredit, gpa, CSU_RULES } from "../src/rules.js";
 import { EXAMPLE_PLAN } from "../src/example.js";
 
 const course = (over) => ({ code: "X 1", title: "", units: 3, system: "semester", status: "completed", transferable: "yes",
@@ -63,4 +63,14 @@ test("the example student has all four CSU areas planned or done", () => {
   const r = evaluateCsu(EXAMPLE_PLAN);
   assert.ok(r.goldenFour.every((s) => s.course));
   assert.equal(r.goldenFour.find((s) => s.area === "1C").done, false); // public speaking is still in progress
+});
+
+test("a C- meets the CSU's required area but not the matching Cal-GETC area", () => {
+  const plan = { courses: [course({ csuAreas: ["1A"], calgetcArea: "1A", grade: "C-" })] };
+  assert.equal(goldenFour(plan).slots.find((s) => s.area === "1A").done, true);
+  assert.equal(evaluateCalgetc(plan).requirements.find((r) => r.area === "1A").status, "missing");
+});
+
+test("the example student's CSU areas are planned while Cal-GETC still shows science, arts and ethnic studies missing", () => {
+  assert.deepEqual(evaluateCalgetc(EXAMPLE_PLAN).missing, ["3A", "5A", "5B", "5C", "5", "6"]);
 });

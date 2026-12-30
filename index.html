@@ -63,6 +63,23 @@
     <p class="hint">Campuses and impacted majors can ask for more than these minimums. Good standing (being eligible to re-enroll at your last college) isn't something the planner can check.</p>
   </section>
 
+  <section class="card" id="calgetc">
+    <h2>Cal-GETC checklist</h2>
+    <p class="hint">Cal-GETC is the general education pattern California community college students can finish for both UC and CSU. Look up each course under Cal-GETC on <a href="https://assist.org" target="_blank" rel="noopener">ASSIST</a>, then pick its area on the course form below. Every course needs a C or better and counts for one area. Rules from the <a href="https://icas-ca.org/wp-content/uploads/2026/07/Cal-GETC_Standards_1v4_Final_r.pdf" target="_blank" rel="noopener">ICAS Cal-GETC Standards, version 1.4</a>.</p>
+    <div class="headline">
+      <div class="big"><span id="getc-done">0</span><span class="of" id="getc-total"></span></div>
+      <div id="getc-status" class="pill"></div>
+    </div>
+    <div class="stats">
+      <div><span class="k">Projected (in progress or planned)</span><span id="getc-projected" class="v">0</span></div>
+      <div><span class="k">Missing</span><span id="getc-missing" class="v">0</span></div>
+      <div><span class="k">Needs counselor review</span><span id="getc-review" class="v">0</span></div>
+    </div>
+    <div id="getc" class="pattern"></div>
+    <ul id="getc-warnings" class="warnings"></ul>
+    <p class="hint">This checks coursework only. Ask a counselor about Pass grades, course sequences and exam credit. A California community college makes the final call when it certifies Cal-GETC.</p>
+  </section>
+
   <section class="card">
     <h2>Courses</h2>
     <form id="course-form" class="grid-form" autocomplete="off">
@@ -92,12 +109,19 @@
         <label><input type="checkbox" name="csuAreas" value="2"> 2 Math / quantitative reasoning</label>
         <label><input type="checkbox" name="csuAreas" value="GE"> Another general education area</label>
       </fieldset>
+      <fieldset class="wide getc"><legend>Counts for (Cal-GETC)</legend>
+        <label>Area on ASSIST<select name="calgetcArea" id="getc-area"><option value="">None or not checked yet</option></select></label>
+        <label id="getc-discipline" hidden>Discipline (full name)<input name="calgetcDiscipline" maxlength="60" placeholder="Psychology" list="disciplines"></label>
+        <label id="getc-lab" class="check" hidden><input type="checkbox" name="calgetcLab"> Includes a lab (ASSIST also lists it under 5C)</label>
+        <label id="getc-lecture" hidden>Lecture this lab goes with<select name="calgetcLecture"></select></label>
+      </fieldset>
       <div class="wide form-actions">
         <button type="submit" id="save-course">Add course</button>
         <button type="button" id="cancel-edit" class="ghost" hidden>Cancel</button>
         <span class="hint">Not sure if a course transfers or which area it fills? Look it up on <a href="https://assist.org" target="_blank" rel="noopener">ASSIST</a>.</span>
       </div>
       <datalist id="terms"></datalist>
+      <datalist id="disciplines"><option>Administration of Justice</option><option>Anthropology</option><option>Economics</option><option>Ethnic Studies</option><option>Geography</option><option>History</option><option>Political Science</option><option>Psychology</option><option>Sociology</option></datalist>
     </form>
     <div class="table-wrap"><table id="courses"><thead><tr>
       <th>Course</th><th>School</th><th>Term</th><th>Units</th><th>Status</th><th>Transfers</th><th>Grade</th><th>Areas</th><th></th>

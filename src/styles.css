@@ -61,12 +61,22 @@ button, .button { font: inherit; border: 1px solid var(--accent); background: va
 .slot li.none { color: var(--muted); list-style: none; margin-left: -1.1rem; }
 .count { color: var(--warn); }
 .count.done { color: var(--good); }
+.state { flex: none; margin-left: 8px; font-size: .85rem; }
+.state.completed { color: var(--good); }
+.state.projected { color: var(--ok); }
+.state.missing { color: var(--warn); }
+.state.review { color: var(--ap); }
+.note { margin: .4rem 0 0; font-size: .85rem; color: var(--muted); }
+#getc { margin-top: 12px; }
 .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .grid-form .wide { grid-column: 1 / -1; }
 label { display: flex; flex-direction: column; gap: 3px; font-size: .85rem; color: var(--muted); }
 input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .4rem .5rem; min-width: 0; }
 fieldset.areas { border: 1px solid var(--line); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
 fieldset.areas label { flex-direction: row; align-items: center; gap: 6px; color: var(--ink); }
+fieldset.getc { border: 1px solid var(--line); border-radius: 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; align-items: end; }
+.getc label[hidden] { display: none; }
+.getc .check { flex-direction: row; align-items: center; gap: 6px; color: var(--ink); }
 .form-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .inline-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
 .table-wrap { overflow-x: auto; }
